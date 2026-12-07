@@ -14,9 +14,14 @@ from scipy.io import wavfile
 def get_files(data_location, extension, **kwargs):
     return list(pathlib.Path(data_location).rglob(f"*.{extension}"))
 
-
-def preprocess(f, sampling_rate, block_size, signal_length, oneshot, **kwargs):
-    x, sr = li.load(f, sampling_rate)
+# может сюда добавить аргумент-флаг, о том, является ли f файлом или массивом,
+# и если массив, то сразу возвращать массивы, а не записывать на диск
+def preprocess(f, sampling_rate, block_size, signal_length, oneshot, is_array=False, **kwargs):
+    if is_array:
+        x = f
+        sr = sampling_rate
+    else:
+        x, sr = li.load(f, sr=sampling_rate)
     N = (signal_length - len(x) % signal_length) % signal_length
     x = np.pad(x, (0, N))
 
@@ -49,8 +54,10 @@ class Dataset(torch.utils.data.Dataset):
         l = torch.from_numpy(self.loudness[idx])
         return s, p, l
 
-
-def main():
+# под этот флаг нужно все теперь менять, перекраивать на случай если он будет false
+# либо нужно будет сделать отдельную функцию, которая будет принимать массив с аудио 
+# и возвращать массивы, а не записывать на диск
+def main(save=True):
     class args(Config):
         CONFIG = "config.yaml"
 
@@ -71,17 +78,129 @@ def main():
         signals.append(x)
         pitchs.append(p)
         loudness.append(l)
+    # for f in pb:
+    #     try:
+    #         pb.set_description(str(f))
+    #         x, p, l = preprocess(f, **config["preprocess"])
+    #         signals.append(x)
+    #         pitchs.append(p)
+    #         loudness.append(l)
+    #     except Exception as e:
+    #         print(f"\nERROR in {f}: {e}")  # Показать ошибку
+    #         continue
 
     signals = np.concatenate(signals, 0).astype(np.float32)
     pitchs = np.concatenate(pitchs, 0).astype(np.float32)
     loudness = np.concatenate(loudness, 0).astype(np.float32)
 
     out_dir = config["preprocess"]["out_dir"]
+    
     makedirs(out_dir, exist_ok=True)
 
     np.save(path.join(out_dir, "signals.npy"), signals)
     np.save(path.join(out_dir, "pitchs.npy"), pitchs)
     np.save(path.join(out_dir, "loudness.npy"), loudness)
+
+# TODO по уму нужно main сделать только точкой входа и чтобы она пользовалась этой функцией
+def preprocess_audio_batch(batch_audio_array, sampling_rate, block_size, signal_length, oneshot):
+    files = batch_audio_array
+    pb = tqdm(files)
+
+    signals = []
+    pitchs = []
+    loudness = []
+
+    # sampling_rate: &samplingrate 48000
+    # signal_length: &signallength 1440000 # 16 секунд на 48kHz (48000 * 16 + остаток для кратности block_size)
+    # block_size: &blocksize 128 # must be a power of 2 if using realtime
+
+    # oneshot: true # crop every audio file to exactly signal length
+    # out_dir: ./preprocessed/urmp/flute30_wsl/
+
+    for f in pb:
+        pb.set_description(str(f))
+        x, p, l = preprocess(f,
+                             sampling_rate=sampling_rate,
+                             block_size=block_size,
+                             signal_length=signal_length,
+                             oneshot=oneshot,
+                             is_array=True,
+        )
+        signals.append(x)
+        pitchs.append(p)
+        loudness.append(l)
+    # for f in pb:
+    #     try:
+    #         pb.set_description(str(f))
+    #         x, p, l = preprocess(f, **config["preprocess"])
+    #         signals.append(x)
+    #         pitchs.append(p)
+    #         loudness.append(l)
+    #     except Exception as e:
+    #         print(f"\nERROR in {f}: {e}")  # Показать ошибку
+    #         continue
+
+    signals = np.concatenate(signals, 0).astype(np.float32)
+    pitchs = np.concatenate(pitchs, 0).astype(np.float32)
+    loudness = np.concatenate(loudness, 0).astype(np.float32)
+
+    return signals, pitchs, loudness
+
+# def main():
+#     class args(Config):
+#         CONFIG = "config.yaml"
+
+#     args.parse_args()
+#     with open(args.CONFIG, "r") as config:
+#         config = yaml.safe_load(config)
+
+#     print(f"Data location: {config['data']['data_location']}")  # Отладка 1
+#     print(f"Extension: {config['data']['extension']}")  # Отладка 2
+    
+#     files = get_files(**config["data"])
+#     print(f"Found {len(files)} files")  # Отладка 3
+    
+#     if not files:
+#         print("ERROR: No files found!")
+#         return
+    
+#     for f in files[:3]:  # Показать первые 3
+#         print(f"  - {f}")
+    
+#     pb = tqdm(files)
+
+#     signals = []
+#     pitchs = []
+#     loudness = []
+
+#     for f in pb:
+#         try:
+#             pb.set_description(str(f))
+#             x, p, l = preprocess(f, **config["preprocess"])
+#             signals.append(x)
+#             pitchs.append(p)
+#             loudness.append(l)
+#         except Exception as e:
+#             print(f"\nERROR in {f}: {e}")
+#             continue
+
+#     print(f"Processed {len(signals)} files")  # Отладка 4
+    
+#     if not signals:
+#         print("ERROR: No signals processed!")
+#         return
+
+#     signals = np.concatenate(signals, 0).astype(np.float32)
+#     pitchs = np.concatenate(pitchs, 0).astype(np.float32)
+#     loudness = np.concatenate(loudness, 0).astype(np.float32)
+
+#     out_dir = config["preprocess"]["out_dir"]
+#     makedirs(out_dir, exist_ok=True)
+
+#     np.save(path.join(out_dir, "signals.npy"), signals)
+#     np.save(path.join(out_dir, "pitchs.npy"), pitchs)
+#     np.save(path.join(out_dir, "loudness.npy"), loudness)
+#     print("Done!")
 
 
 if __name__ == "__main__":

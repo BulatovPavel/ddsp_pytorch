@@ -1,14 +1,17 @@
 data:
-  data_location: /slow-2/georges/dataset-urmp-wav
+  data_location: "/mnt/e/Datasets/urmp_ddsp/violin"
   extension: "wav"
+  # bach10: "./data/raw/bach10"
+  # nsynth: "./data/raw/nsynth"
+  # youtube: "./data/raw/youtube"
 
 preprocess:
-  sampling_rate: &samplingrate 16000
-  signal_length: &signallength 64000
-  block_size: &blocksize 160 # must be a power of 2 if using realtime
+  sampling_rate: &samplingrate 48000
+  signal_length: &signallength 1440000 # 16 секунд на 48kHz (48000 * 16 + остаток для кратности block_size)
+  block_size: &blocksize 128 # must be a power of 2 if using realtime
 
-  oneshot: false # crop every audio file to exactly signal length
-  out_dir: ./preprocessed/
+  oneshot: true # crop every audio file to exactly signal length
+  out_dir: ./preprocessed/urmp/violin_wsl/
 
 model:
   hidden_size: 512
@@ -20,3 +23,37 @@ model:
 train:
   scales: [4096, 2048, 1024, 512, 256, 128]
   overlap: .75
+
+eval:
+  window_len: 1.0         # длина окна в секундах
+  hop_len: 0.5            # шаг между окнами в секундах
+  emb_model: "vggish"      # или "vggish", "spice"
+  batch_size: 32
+  # Пути к референсам и тестовым спискам
+  test_inputs: "./configs/splits/test_inputs.txt"
+  reference_target: "./data/raw/bach10/flute"   # пример
+  reference_source: "./data/raw/bach10/violin"  # пример
+
+# evaluation_path
+
+# data:
+#   data_location: E:/Прога/Пет проекты/ml/test prjct/data/100/sks_flute
+#   extension: "wav"
+
+# preprocess:
+#   sampling_rate: &samplingrate 48000      # ← 48kHz (как в претренированных моделях)
+#   signal_length: &signallength 96000      # ← 2 сек на 48kHz (48000 * 2)
+#   block_size: &blocksize 512              # ← степень 2, оптимально для realtime
+#   oneshot: true                           # ← crop все файлы к одному размеру
+#   out_dir: ./preprocessed/
+
+# model:
+#   hidden_size: 512                        # ← хороший баланс (256-1024)
+#   n_harmonic: 100                         # ← число гармоник для синтеза
+#   n_bands: 65                             # ← полосы для шумовой части
+#   sampling_rate: *samplingrate
+#   block_size: *blocksize
+
+# train:
+#   scales: [4096, 2048, 1024, 512, 256, 128]  # ← STFT масштабы (оставить)
+#   overlap: 0.75                           # ← перекрытие спектрограмм (оставить)

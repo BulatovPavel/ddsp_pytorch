@@ -1,4 +1,4 @@
 {
-    "python.pythonPath": "/home/caillon/miniconda3/bin/python",
+    "python.pythonPath": "E:/proga_rusofobov/miniconda3/python.exe",
     "python.formatting.provider": "yapf"
 }

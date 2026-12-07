@@ -70,24 +70,30 @@ epochs = int(np.ceil(args.STEPS / len(dataloader)))
 
 for e in tqdm(range(epochs)):
     for s, p, l in dataloader:
+        
         s = s.to(device)
         p = p.unsqueeze(-1).to(device)
         l = l.unsqueeze(-1).to(device)
 
         l = (l - mean_loudness) / std_loudness
 
+        # print(f"Shapes of s: {s.shape}, p: {p.shape}, l: {l.shape}")
+
         y = model(p, l).squeeze(-1)
+        # print(f"Shape of y: {y.shape}")
 
         ori_stft = multiscale_fft(
             s,
             config["train"]["scales"],
             config["train"]["overlap"],
         )
+        # print(f"Shape of ori_stft: {[stft.shape for stft in ori_stft]}")
         rec_stft = multiscale_fft(
             y,
             config["train"]["scales"],
             config["train"]["overlap"],
         )
+        # print(f"Shape of rec_stft: {[stft.shape for stft in rec_stft]}")
 
         loss = 0
         for s_x, s_y in zip(ori_stft, rec_stft):
