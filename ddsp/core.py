@@ -3,7 +3,6 @@ import torch.nn as nn
 import torch.fft as fft
 import numpy as np
 import librosa as li
-import crepe
 import math
 
 
@@ -16,7 +15,8 @@ def mean_std_loudness(dataset):
     mean = 0
     std = 0
     n = 0
-    for _, _, l in dataset:
+    for batch in dataset:
+        l = batch[2]
         n += 1
         mean += (l.mean().item() - mean) / n
         std += (l.std().item() - std) / n
@@ -97,6 +97,8 @@ def extract_loudness(signal, sampling_rate, block_size, n_fft=2048):
 
 
 def extract_pitch(signal, sampling_rate, block_size):
+    import crepe
+
     length = signal.shape[-1] // block_size
     f0 = crepe.predict(
         signal,

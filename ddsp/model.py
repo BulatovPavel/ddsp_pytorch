@@ -1,9 +1,24 @@
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+from typing import Optional
 from .core import mlp, gru, scale_function, remove_above_nyquist, upsample
 from .core import harmonic_synth, amp_to_impulse_response, fft_convolve
 from .core import resample
 import math
+
+
+class InstrumentAdaIN(nn.Module):
+    def __init__(self, embedding_size, hidden_size):
+        super().__init__()
+        self.affine = nn.Linear(embedding_size, hidden_size * 2)
+        nn.init.zeros_(self.affine.weight)
+        nn.init.zeros_(self.affine.bias)
+
+    def forward(self, hidden, instrument_embedding):
+        scale, bias = self.affine(instrument_embedding).chunk(2, dim=-1)
+        hidden = (1 + scale.unsqueeze(1)) * hidden + bias.unsqueeze(1)
+        return F.leaky_relu(hidden)
 
 
 class Reverb(nn.Module):
@@ -39,14 +54,25 @@ class Reverb(nn.Module):
 
 class DDSP(nn.Module):
     def __init__(self, hidden_size, n_harmonic, n_bands, sampling_rate,
-                 block_size):
+                 block_size, n_instruments=1, instrument_embedding_size=32):
         super().__init__()
         self.register_buffer("sampling_rate", torch.tensor(sampling_rate))
         self.register_buffer("block_size", torch.tensor(block_size))
 
-        self.in_mlps = nn.ModuleList([mlp(1, hidden_size, 3)] * 2)
+        self.in_mlps = nn.ModuleList([
+            mlp(1, hidden_size, 3),
+            mlp(1, hidden_size, 3),
+        ])
         self.gru = gru(2, hidden_size)
         self.out_mlp = mlp(hidden_size + 2, hidden_size, 3)
+        self.instrument_embedding = nn.Embedding(
+            n_instruments,
+            instrument_embedding_size,
+        )
+        self.instrument_adain = nn.ModuleList([
+            InstrumentAdaIN(instrument_embedding_size, hidden_size)
+            for _ in range(3)
+        ])
 
         self.proj_matrices = nn.ModuleList([
             nn.Linear(hidden_size, n_harmonic + 1),
@@ -58,13 +84,46 @@ class DDSP(nn.Module):
         self.register_buffer("cache_gru", torch.zeros(1, 1, hidden_size))
         self.register_buffer("phase", torch.zeros(1))
 
-    def forward(self, pitch, loudness):
+    def _get_instrument_embedding(
+        self,
+        pitch: torch.Tensor,
+        instrument_id: Optional[torch.Tensor],
+    ):
+        if instrument_id is None:
+            instrument_id = torch.zeros(
+                pitch.shape[0],
+                dtype=torch.long,
+                device=pitch.device,
+            )
+        elif instrument_id.dim() == 0:
+            instrument_id = instrument_id.expand(pitch.shape[0])
+        return self.instrument_embedding(instrument_id.long())
+
+    def _decode(self, hidden, instrument_embedding):
+        hidden = self.out_mlp[0](hidden)
+        hidden = self.out_mlp[1](hidden)
+        hidden = self.instrument_adain[0](hidden, instrument_embedding)
+        hidden = self.out_mlp[3](hidden)
+        hidden = self.out_mlp[4](hidden)
+        hidden = self.instrument_adain[1](hidden, instrument_embedding)
+        hidden = self.out_mlp[6](hidden)
+        hidden = self.out_mlp[7](hidden)
+        hidden = self.instrument_adain[2](hidden, instrument_embedding)
+        return hidden
+
+    def forward(
+        self,
+        pitch,
+        loudness,
+        instrument_id: Optional[torch.Tensor] = None,
+    ):
+        instrument_embedding = self._get_instrument_embedding(pitch, instrument_id)
         hidden = torch.cat([
             self.in_mlps[0](pitch),
             self.in_mlps[1](loudness),
         ], -1)
         hidden = torch.cat([self.gru(hidden)[0], pitch, loudness], -1)
-        hidden = self.out_mlp(hidden)
+        hidden = self._decode(hidden, instrument_embedding)
 
         # harmonic part
         param = scale_function(self.proj_matrices[0](hidden))
@@ -105,7 +164,13 @@ class DDSP(nn.Module):
 
         return signal
 
-    def realtime_forward(self, pitch, loudness):
+    def realtime_forward(
+        self,
+        pitch,
+        loudness,
+        instrument_id: Optional[torch.Tensor] = None,
+    ):
+        instrument_embedding = self._get_instrument_embedding(pitch, instrument_id)
         hidden = torch.cat([
             self.in_mlps[0](pitch),
             self.in_mlps[1](loudness),
@@ -115,7 +180,7 @@ class DDSP(nn.Module):
         self.cache_gru.copy_(cache)
 
         hidden = torch.cat([gru_out, pitch, loudness], -1)
-        hidden = self.out_mlp(hidden)
+        hidden = self._decode(hidden, instrument_embedding)
 
         # harmonic part
         param = scale_function(self.proj_matrices[0](hidden))

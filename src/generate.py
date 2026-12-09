@@ -58,6 +58,7 @@ def process_file(
     device: torch.device,
     suffix: str = "",
     skip_existing: bool = False,
+    instrument_id: int = 0,
 ):
     """Обрабатывает один аудиофайл: извлекает параметры, синтезирует, сохраняет."""
     stem = input_audio_path.stem
@@ -118,7 +119,8 @@ def process_file(
     # Инференс
     with torch.no_grad():
         try:
-            output = model(pitch_tensor, loudness_tensor)
+            class_id = torch.tensor([instrument_id], dtype=torch.long, device=device)
+            output = model(pitch_tensor, loudness_tensor, class_id)
         except Exception as e:
             raise e
             logging.error(f"Ошибка инференса для {input_audio_path}: {e}")
@@ -150,6 +152,7 @@ def process_preprocessed(
     device: torch.device,
     suffix: str = "",
     skip_existing: bool = False,
+    instrument_id: int = 0,
 ):
     pitch_all = np.load(f"{input_folder}/pitchs.npy")
     loudness_all = np.load(f"{input_folder}/loudness.npy")
@@ -202,7 +205,8 @@ def process_preprocessed(
         # Инференс
         with torch.no_grad():
             try:
-                output = model(pitch_tensor, loudness_tensor)
+                class_id = torch.tensor([instrument_id], dtype=torch.long, device=device)
+                output = model(pitch_tensor, loudness_tensor, class_id)
             except Exception as e:
                 raise e
                 logging.error(f"Ошибка инференса для {i}: {e}")
@@ -343,6 +347,12 @@ def main():
         help="Путь к YAML конфигу (по умолчанию config.yaml)",
     )
     parser.add_argument(
+        "--instrument",
+        type=str,
+        default=None,
+        help="Класс инструмента из data.instrument_classes (например, flute или violin).",
+    )
+    parser.add_argument(
         "--suffix",
         type=str,
         default="",
@@ -384,6 +394,17 @@ def main():
     except Exception as e:
         logging.error(f"Ошибка загрузки конфига {args.config}: {e}")
         sys.exit(1)
+
+    instrument_classes = config.get("data", {}).get("instrument_classes", {})
+    if args.instrument is None:
+        instrument_id = 0
+    elif args.instrument not in instrument_classes:
+        raise ValueError(
+            f"Unknown instrument {args.instrument!r}; "
+            f"available classes: {list(instrument_classes)}"
+        )
+    else:
+        instrument_id = instrument_classes[args.instrument]
 
     # Загрузка модели
     try:
@@ -433,6 +454,7 @@ def main():
             device=device,
             suffix=args.suffix,
             skip_existing=args.skip_existing,
+            instrument_id=instrument_id,
         )
         success_count += 1
     except Exception as e:

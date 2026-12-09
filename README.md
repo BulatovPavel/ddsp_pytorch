@@ -34,6 +34,92 @@ Once trained, export it using
 python export.py --run runs/mytraining/
 ```
 
+### Training with instrument conditioning
+
+The multi-instrument setup uses `data.training_sources` and
+`data.instrument_classes` in `config.yaml`. Each source points to a preprocessed
+folder containing `signals.npy`, `pitchs.npy`, and `loudness.npy`; its `instrument`
+value selects the categorical class ID. The default configuration uses the
+preprocessed flute and violin datasets and initializes model weights from the
+flute checkpoint:
+
+```bash
+python train.py --name urmp_flute_violin --steps 500000
+```
+
+Override the starting checkpoint with `--resume <state.pth>`. To avoid writing
+evaluation WAV files during long runs, pass `--save-eval-audio false`. The exported
+TorchScript model accepts an optional third input, `instrument_id` (a scalar or
+one ID per batch item); if omitted, class ID `0` is used. For `src/generate.py`,
+select a named class with `--instrument flute` or `--instrument violin`.
+`--steps` is the maximum number of optimizer updates, and `--batch` is the
+per-process batch size (so DDP on two GPUs has twice that effective batch size).
+
+### Kaggle with Python 3.10
+
+Kaggle's notebook kernel and a separately created environment are different
+interpreters. To keep the notebook kernel unchanged and run training under
+Python 3.10, enable Internet and GPU in the notebook settings, then create a
+Linux environment with micromamba:
+
+```bash
+mkdir -p /tmp/micromamba-bin
+curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest \
+  | tar -xvj -C /tmp/micromamba-bin bin/micromamba
+/tmp/micromamba-bin/bin/micromamba create -y \
+  -r /tmp/mamba-root -p /tmp/ddsp-py310 -c conda-forge python=3.10 pip
+```
+``` python
+!mkdir -p /tmp/micromamba-bin
+!curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xvj -C /tmp/micromamba-bin bin/micromamba
+!/tmp/micromamba-bin/bin/micromamba create -y -r /tmp/mamba-root -p /tmp/ddsp-py310 -c conda-forge python=3.10 pip
+```
+
+Install a CUDA-enabled PyTorch build and the training dependencies into that
+environment:
+
+```bash
+/tmp/ddsp-py310/bin/python -m pip install torch==2.6.0 \
+  --index-url https://download.pytorch.org/whl/cu124
+/tmp/ddsp-py310/bin/python -m pip install \
+  numpy==1.26.4 librosa scipy einops tqdm effortless_config \
+  soundfile pyyaml tensorboard
+```
+
+Before training, verify that this interpreter sees the Kaggle GPU:
+
+```bash
+/tmp/ddsp-py310/bin/python -c \
+  "import sys, torch; print(sys.version); print(torch.__version__, torch.cuda.is_available()); assert torch.cuda.is_available()"
+```
+
+Attach the preprocessed datasets and the flute `state.pth` as Kaggle Inputs.
+Set the `training_sources` paths in `kaggle_config.yaml` to their actual
+`/kaggle/input/...` mount paths, then launch training using the Python 3.10
+interpreter (not the notebook's default `python`). For two Kaggle GPUs, select
+the `T4 x2` accelerator and use `torchrun`; `--batch` is the batch size per GPU,
+so use 8 to keep an effective batch size of 16:
+
+```bash
+/tmp/ddsp-py310/bin/torchrun --standalone --nproc_per_node=2 \
+  /kaggle/working/ddsp_pytorch/train.py \
+  --config kaggle_config.yaml \
+  --name urmp_flute_violin \
+  --root /kaggle/working/runs \
+  --steps 500000 --batch 8 \
+  --resume /kaggle/input/<checkpoint-dataset>/state.pth \
+  --save-eval-audio false
+```
+
+For one GPU, run the script with the normal Python 3.10 executable instead of
+`torchrun`. The trainer shards data across processes and writes logs/checkpoints
+only from rank 0. It exits with an error if more GPU processes are requested
+than CUDA devices available.
+
+The Python environment lives under `/tmp` so it is not included in Kaggle
+Outputs. The run and its checkpoint are written under `/kaggle/working/runs`;
+evaluation WAV files are disabled.
+
 It will produce a file named `ddsp_pretrained_mytraining.ts`, that you can use inside a python environment like that
 
 ```python

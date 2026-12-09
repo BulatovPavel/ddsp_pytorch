@@ -1,6 +1,14 @@
 data:
   data_location: "/mnt/e/Datasets/urmp_ddsp/violin"
   extension: "wav"
+  instrument_classes:
+    flute: 0
+    violin: 1
+  training_sources:
+    - path: "./preprocessed/urmp/flute30"
+      instrument: "flute"
+    - path: "./preprocessed/urmp/violin30"
+      instrument: "violin"
   # bach10: "./data/raw/bach10"
   # nsynth: "./data/raw/nsynth"
   # youtube: "./data/raw/youtube"
@@ -17,6 +25,8 @@ model:
   hidden_size: 512
   n_harmonic: 100
   n_bands: 65
+  n_instruments: 2
+  instrument_embedding_size: 32
   sampling_rate: *samplingrate
   block_size: *blocksize
 

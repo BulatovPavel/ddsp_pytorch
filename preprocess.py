@@ -54,6 +54,80 @@ class Dataset(torch.utils.data.Dataset):
         l = torch.from_numpy(self.loudness[idx])
         return s, p, l
 
+
+class MultiInstrumentDataset(torch.utils.data.Dataset):
+    def __init__(self, sources, instrument_classes):
+        super().__init__()
+        if not sources:
+            raise ValueError("data.training_sources must contain at least one source.")
+
+        class_ids = list(instrument_classes.values())
+        if sorted(class_ids) != list(range(len(class_ids))):
+            raise ValueError(
+                "data.instrument_classes IDs must be unique consecutive integers "
+                "starting at 0."
+            )
+
+        self.sources = []
+        self.cumulative_sizes = []
+        total_size = 0
+
+        for source in sources:
+            instrument = source["instrument"]
+            if instrument not in instrument_classes:
+                raise ValueError(
+                    f"Instrument {instrument!r} is missing from "
+                    "data.instrument_classes."
+                )
+
+            source_dir = source["path"]
+            signals = np.load(path.join(source_dir, "signals.npy"))
+            pitchs = np.load(path.join(source_dir, "pitchs.npy"))
+            loudness = np.load(path.join(source_dir, "loudness.npy"))
+
+            if signals.shape[0] != pitchs.shape[0] or signals.shape[0] != loudness.shape[0]:
+                raise ValueError(
+                    f"Sample counts differ in preprocessed source {source_dir!r}."
+                )
+            if pitchs.shape != loudness.shape:
+                raise ValueError(
+                    f"Pitch and loudness shapes differ in preprocessed source {source_dir!r}."
+                )
+
+            self.sources.append((
+                signals,
+                pitchs,
+                loudness,
+                instrument_classes[instrument],
+            ))
+            total_size += signals.shape[0]
+            self.cumulative_sizes.append(total_size)
+
+    def __len__(self):
+        return self.cumulative_sizes[-1]
+
+    def __getitem__(self, idx):
+        if idx < 0:
+            idx += len(self)
+        if idx < 0 or idx >= len(self):
+            raise IndexError("Dataset index out of range.")
+
+        previous_size = 0
+        for cumulative_size, source in zip(self.cumulative_sizes, self.sources):
+            if idx < cumulative_size:
+                local_idx = idx - previous_size
+                signals, pitchs, loudness, instrument_id = source
+                return (
+                    torch.from_numpy(signals[local_idx]),
+                    torch.from_numpy(pitchs[local_idx]),
+                    torch.from_numpy(loudness[local_idx]),
+                    torch.tensor(instrument_id, dtype=torch.long),
+                )
+            previous_size = cumulative_size
+
+        raise IndexError("Dataset index out of range.")
+
+
 # под этот флаг нужно все теперь менять, перекраивать на случай если он будет false
 # либо нужно будет сделать отдельную функцию, которая будет принимать массив с аудио 
 # и возвращать массивы, а не записывать на диск

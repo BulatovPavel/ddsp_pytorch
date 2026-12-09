@@ -2,6 +2,7 @@ import torch
 import yaml
 from effortless_config import Config
 from os import path, makedirs, system
+from typing import Optional
 from ddsp.model import DDSP
 import soundfile as sf
 from preprocess import get_files
@@ -30,14 +31,19 @@ class ScriptDDSP(torch.nn.Module):
         self.register_buffer("std_loudness", torch.tensor(std_loudness))
         self.realtime = realtime
 
-    def forward(self, pitch, loudness):
+    def forward(
+        self,
+        pitch,
+        loudness,
+        instrument_id: Optional[torch.Tensor] = None,
+    ):
         loudness = (loudness - self.mean_loudness) / self.std_loudness
         if self.realtime:
             pitch = pitch[:, ::self.ddsp.block_size]
             loudness = loudness[:, ::self.ddsp.block_size]
-            return self.ddsp.realtime_forward(pitch, loudness)
+            return self.ddsp.realtime_forward(pitch, loudness, instrument_id)
         else:
-            return self.ddsp(pitch, loudness)
+            return self.ddsp(pitch, loudness, instrument_id)
 
 
 with open(path.join(args.RUN, "config.yaml"), "r") as config:
