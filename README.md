@@ -55,6 +55,15 @@ select a named class with `--instrument flute` or `--instrument violin`.
 `--steps` is the maximum number of optimizer updates, and `--batch` is the
 per-process batch size (so DDP on two GPUs has twice that effective batch size).
 
+For timbre transfer, `data.instrument_pitch_ranges` optionally sets playable
+MIDI ranges for target instruments. The configured flute range is C4-C7
+(`[60, 96]`) and violin range is G3-E7 (`[55, 100]`). The contour is first
+shifted by whole octaves toward the range center, then any remaining
+out-of-range notes are folded by octaves. Pitch class is preserved, and
+temporal hysteresis avoids octave flips during vibrato. Add an instrument name
+and its `[min_midi, max_midi]` pair to this mapping to support more instruments.
+Instruments without a range entry retain the original pitch.
+
 ### Kaggle with Python 3.10
 
 Kaggle's notebook kernel and a separately created environment are different

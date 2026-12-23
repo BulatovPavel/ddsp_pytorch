@@ -28,6 +28,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
 from ddsp.core import extract_pitch, extract_loudness
+from ddsp.pitch import fit_pitch_for_instrument
 from src.data_utils import collect_audio_files, load_audio, setup_logging
 
 
@@ -111,6 +112,7 @@ def process_file(
     loudness_normalized = loudness
 
     # Тензоры
+    pitch = fit_pitch_for_instrument(pitch, config, instrument_id)
     pitch_tensor = torch.from_numpy(pitch).float().unsqueeze(0).unsqueeze(-1).to(device)
     loudness_tensor = (
         torch.from_numpy(loudness_normalized).float().unsqueeze(0).unsqueeze(-1).to(device)
@@ -197,6 +199,7 @@ def process_preprocessed(
         loudness_normalized = loudness
 
         # Тензоры
+        pitch = fit_pitch_for_instrument(pitch, config, instrument_id)
         pitch_tensor = torch.from_numpy(pitch).float().unsqueeze(0).unsqueeze(-1).to(device)
         loudness_tensor = (
             torch.from_numpy(loudness_normalized).float().unsqueeze(0).unsqueeze(-1).to(device)

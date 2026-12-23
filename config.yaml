@@ -4,6 +4,10 @@ data:
   instrument_classes:
     flute: 0
     violin: 1
+  # MIDI note bounds; add an entry for each instrument that needs pitch folding.
+  instrument_pitch_ranges:
+    flute: [60, 96] # C4-C7
+    violin: [55, 100] # G3-E7
   training_sources:
     - path: "./preprocessed/urmp/flute30"
       instrument: "flute"
