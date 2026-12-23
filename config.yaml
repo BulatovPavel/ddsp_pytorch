@@ -9,6 +9,8 @@ data:
       instrument: "flute"
     - path: "./preprocessed/urmp/violin30"
       instrument: "violin"
+  mean_loudness: -12.5
+  std_loudness: 3.3228415549
   # bach10: "./data/raw/bach10"
   # nsynth: "./data/raw/nsynth"
   # youtube: "./data/raw/youtube"
