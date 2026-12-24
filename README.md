@@ -64,6 +64,37 @@ temporal hysteresis avoids octave flips during vibrato. Add an instrument name
 and its `[min_midi, max_midi]` pair to this mapping to support more instruments.
 Instruments without a range entry retain the original pitch.
 
+### Generate and evaluate transfer in both directions
+
+For one exported multi-instrument model, `src/evaluate_transfer.py` replaces the
+generation and unpaired-evaluation steps in one run. It generates A→B and B→A
+from two input folders, then compares each direction with its separately
+specified real target-reference folder. Generated WAVs keep the original file
+stems and relative subfolders; each output folder gets a `metrics.json` with
+FAD and KID.
+
+```powershell
+python src\evaluate_transfer.py `
+  --model-dir "exported\export_urmp30_violin_flute_adain_60k_steps" `
+  --input-a-dir "data\test\flute" `
+  --input-b-dir "data\test\violin" `
+  --reference-a-dir "data\reference\flute" `
+  --reference-b-dir "data\reference\violin" `
+  --class-a flute `
+  --class-b violin `
+  --output-a-to-b "outputs\flute_to_violin" `
+  --output-b-to-a "outputs\violin_to_flute"
+```
+
+The export folder must contain exactly one `*_pretrained.ts`; its config is
+detected automatically unless `--config` is supplied. The config must define
+both class labels in `data.instrument_classes`. `--reference-a-dir` is used only
+for B→A, and `--reference-b-dir` only for A→B. Use `--overwrite` to replace
+output WAVs with matching names. The embedding model, window length, hop length,
+and batch size default to the export config's `eval` section (or VGGish, 1.0 s,
+0.5 s, and 32 if unset); override them with `--emb-model`, `--window-len`,
+`--hop-len`, and `--batch-size`.
+
 ### Kaggle with Python 3.10
 
 Kaggle's notebook kernel and a separately created environment are different
