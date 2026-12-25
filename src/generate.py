@@ -15,6 +15,7 @@ from typing import List, Optional
 import numpy as np
 import torch
 import yaml
+from os import listdir
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -162,7 +163,8 @@ def process_preprocessed(
         loudness = loudness_all[i]
 
         """Обрабатывает один аудиофайл: извлекает параметры, синтезирует, сохраняет."""
-        output_name = f"{i}{suffix}.wav"
+        file_name = listdir(input_folder)[i]
+        output_name = f"{file_name}{suffix}.wav"
         output_path = output_dir / output_name
 
         if skip_existing and output_path.exists():
@@ -175,18 +177,18 @@ def process_preprocessed(
 
 
         if len(pitch) == 0:
-            logging.warning(f"Пустой аудиофайл: {i}")
+            logging.warning(f"Пустой аудиофайл: {file_name}")
             return
 
         # Предупреждение для длинных файлов
         duration = len(pitch) * block_size / sampling_rate
         if duration > 30.0:
             logging.warning(
-                f"Файл {i} длинный ({duration:.1f} сек). "
+                f"Файл {file_name} длинный ({duration:.1f} сек). "
                 "Может потребоваться много памяти."
             )
 
-        logging.info(f"Обработка {i} (длительность {duration:.2f} сек)")
+        logging.info(f"Обработка {file_name} (длительность {duration:.2f} сек)")
 
         # # Нормализация громкости
         # mean_loudness = config["data"].get("mean_loudness", 0.0)
@@ -209,7 +211,7 @@ def process_preprocessed(
                 output = model(pitch_tensor, loudness_tensor, class_id)
             except Exception as e:
                 raise e
-                logging.error(f"Ошибка инференса для {i}: {e}")
+                logging.error(f"Ошибка инференса для {file_name}: {e}")
                 return
 
         output = output.squeeze().cpu().numpy()
@@ -218,7 +220,7 @@ def process_preprocessed(
         max_val = np.abs(output).max()
         if max_val > 1.0:
             output = output / max_val
-            logging.debug(f"Нормализовано (max было {max_val:.3f}) для {i}")
+            logging.debug(f"Нормализовано (max было {max_val:.3f}) для {file_name}")
 
         # Сохранение
         output_dir.mkdir(parents=True, exist_ok=True)
